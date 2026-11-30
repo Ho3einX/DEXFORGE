@@ -4,10 +4,15 @@ import type {
   AppSettings,
   DeepPartial,
   ErrorPayload,
+  FileContent,
+  ImportedProject,
   JobSnapshot,
   LogLevel,
   LogRecord,
+  Project,
+  RecentProject,
   ToolchainReport,
+  TreeGroup,
   ToolId,
 } from "../types/backend";
 
@@ -17,6 +22,7 @@ export interface PickPathOptions {
   directory: boolean;
   title: string;
   defaultPath?: string;
+  filters?: { name: string; extensions: string[] }[];
 }
 
 export interface BackendClient {
@@ -34,6 +40,13 @@ export interface BackendClient {
   recentLogs(limit?: number): Promise<LogRecord[]>;
   clearLogs(): Promise<void>;
   writeLog(level: LogLevel, message: string): Promise<void>;
+  importApk(path: string): Promise<ImportedProject>;
+  openProject(id: string): Promise<Project>;
+  recentProjects(): Promise<RecentProject[]>;
+  removeRecentProject(id: string): Promise<boolean>;
+  decodeProject(id: string): Promise<string>;
+  projectTree(id: string): Promise<TreeGroup[]>;
+  readProjectFile(id: string, path: string): Promise<FileContent>;
   subscribe(handler: (event: AppEvent) => void): Promise<() => void>;
   pickPath(options: PickPathOptions): Promise<string | null>;
   closeWindow(): Promise<void>;
@@ -115,6 +128,27 @@ class TauriBackend implements BackendClient {
   writeLog(level: LogLevel, message: string) {
     return this.call<void>("logs_write", { level, message });
   }
+  importApk(path: string) {
+    return this.call<ImportedProject>("project_import", { path });
+  }
+  openProject(id: string) {
+    return this.call<Project>("project_open", { id });
+  }
+  recentProjects() {
+    return this.call<RecentProject[]>("project_recent");
+  }
+  removeRecentProject(id: string) {
+    return this.call<boolean>("project_remove_recent", { id });
+  }
+  decodeProject(id: string) {
+    return this.call<string>("project_decode", { id });
+  }
+  projectTree(id: string) {
+    return this.call<TreeGroup[]>("project_tree", { id });
+  }
+  readProjectFile(id: string, path: string) {
+    return this.call<FileContent>("project_read_file", { id, path });
+  }
   async subscribe(handler: (event: AppEvent) => void) {
     const { listen } = await import("@tauri-apps/api/event");
     return listen<AppEvent>(EVENT_CHANNEL, (event) => handler(event.payload));
@@ -126,6 +160,7 @@ class TauriBackend implements BackendClient {
       multiple: false,
       title: options.title,
       defaultPath: options.defaultPath,
+      filters: options.filters,
     });
     return typeof selection === "string" ? selection : null;
   }
@@ -180,6 +215,27 @@ class UnavailableBackend implements BackendClient {
   }
   writeLog() {
     return Promise.resolve();
+  }
+  importApk() {
+    return this.fail<ImportedProject>();
+  }
+  openProject() {
+    return this.fail<Project>();
+  }
+  recentProjects() {
+    return this.fail<RecentProject[]>();
+  }
+  removeRecentProject() {
+    return this.fail<boolean>();
+  }
+  decodeProject() {
+    return this.fail<string>();
+  }
+  projectTree() {
+    return this.fail<TreeGroup[]>();
+  }
+  readProjectFile() {
+    return this.fail<FileContent>();
   }
   subscribe() {
     return Promise.resolve(() => undefined);

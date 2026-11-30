@@ -552,6 +552,13 @@ impl ToolManager {
             .update(&serde_json::json!({ "toolchain": { "toolPaths": paths } }))
     }
 
+    pub async fn resolve_detected(&self, id: ToolId) -> CoreResult<ResolvedTool> {
+        if self.last_report().is_none() {
+            self.detect(None).await?;
+        }
+        self.resolve(id)
+    }
+
     pub fn resolve(&self, id: ToolId) -> CoreResult<ResolvedTool> {
         let report = self.last_report().ok_or_else(|| CoreError::ToolNotFound {
             tool: id.to_string(),

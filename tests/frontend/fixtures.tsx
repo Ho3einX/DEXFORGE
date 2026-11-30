@@ -5,7 +5,15 @@ import { vi } from "vitest";
 import type { BackendClient } from "../../src/services/backend";
 import { BackendProvider } from "../../src/services/BackendContext";
 import { useAppStore } from "../../src/stores/appStore";
-import type { AppEvent, AppSettings, JobSnapshot, ToolStatus, ToolchainReport } from "../../src/types/backend";
+import type {
+  AppEvent,
+  AppSettings,
+  JobSnapshot,
+  Project,
+  ToolStatus,
+  ToolchainReport,
+  TreeGroup,
+} from "../../src/types/backend";
 
 export const defaultSettings: AppSettings = {
   editor: { fontFamily: "JetBrains Mono", fontSize: 13, tabSize: 4, wordWrap: false, minimap: true },
@@ -83,6 +91,7 @@ export function fakeBackend(overrides: Partial<BackendClient> = {}): FakeBackend
       schemaVersion: 2,
       logFile: "/logs/dexforge.log",
       defaultManagedToolsDir: "/data/tools",
+      projectsDir: "/data/projects",
       os: "windows",
       arch: "x86_64",
     }),
@@ -98,6 +107,21 @@ export function fakeBackend(overrides: Partial<BackendClient> = {}): FakeBackend
     recentLogs: vi.fn().mockResolvedValue([]),
     clearLogs: vi.fn().mockResolvedValue(undefined),
     writeLog: vi.fn().mockResolvedValue(undefined),
+    importApk: vi.fn().mockResolvedValue({ project: project(), decodeJob: "decode-job" }),
+    openProject: vi.fn().mockResolvedValue(project()),
+    recentProjects: vi.fn().mockResolvedValue([]),
+    removeRecentProject: vi.fn().mockResolvedValue(true),
+    decodeProject: vi.fn().mockResolvedValue("decode-job"),
+    projectTree: vi.fn().mockResolvedValue(projectTree()),
+    readProjectFile: vi.fn().mockResolvedValue({
+      path: "decoded/AndroidManifest.xml",
+      name: "AndroidManifest.xml",
+      size: 11,
+      kind: "text",
+      language: "xml",
+      content: "<manifest/>",
+      limit: 2097152,
+    }),
     subscribe: vi.fn(async (handler: (event: AppEvent) => void) => {
       listeners.add(handler);
       return () => listeners.delete(handler);
@@ -123,9 +147,89 @@ export function resetStore() {
     selectedTool: null,
     panels: { left: true, bottom: true },
     layoutRevision: 0,
+    project: null,
+    tree: null,
+    treeError: null,
+    recent: [],
+    decodeJobId: null,
+    projectError: null,
+    tabs: [],
+    activeTab: "info",
   });
 }
 
 export function renderWithBackend(ui: ReactElement, backend: BackendClient = fakeBackend()) {
   return { backend, ...render(<BackendProvider client={backend}>{ui}</BackendProvider>) };
+}
+
+export function project(partial: Partial<Project> = {}): Project {
+  return {
+    id: "tiny-1a2b3c4d",
+    name: "tiny",
+    dir: "/data/projects/tiny-1a2b3c4d",
+    apkFile: "tiny.apk",
+    sourcePath: "/home/user/tiny.apk",
+    importedAt: 1,
+    apk: {
+      fileSize: 4096,
+      entryCount: 6,
+      dexFiles: [
+        { name: "classes.dex", size: 2048, header: { version: "035", fileSize: 2048, classDefs: 12 }, error: null },
+        { name: "classes2.dex", size: 10, header: null, error: "missing the DEX magic" },
+      ],
+      nativeAbis: [{ abi: "arm64-v8a", libraries: [{ name: "libtiny.so", size: 100 }] }],
+      assets: { count: 2, totalSize: 300 },
+      resources: { count: 3, totalSize: 900 },
+      hasResourceTable: true,
+      other: { count: 1, totalSize: 10 },
+    },
+    manifest: {
+      packageName: "com.example.tiny",
+      versionName: "1.2.3",
+      versionCode: "7",
+      minSdk: "21",
+      targetSdk: "34",
+      permissions: ["android.permission.INTERNET", "android.permission.CAMERA"],
+    },
+    manifestError: null,
+    decodedAt: 2,
+    ...partial,
+  };
+}
+
+const file = (path: string, size = 10) => ({ name: path.split("/").pop() ?? path, path, isDir: false, size, children: [] });
+
+export function projectTree(): TreeGroup[] {
+  return [
+    { id: "manifest", label: "Manifest", nodes: [file("decoded/AndroidManifest.xml"), file("decoded/apktool.yml")] },
+    {
+      id: "resources",
+      label: "Resources",
+      nodes: [{ name: "values", path: "decoded/res/values", isDir: true, size: 0, children: [file("decoded/res/values/strings.xml")] }],
+    },
+    {
+      id: "smali",
+      label: "Smali",
+      nodes: [
+        {
+          name: "smali",
+          path: "decoded/smali",
+          isDir: true,
+          size: 0,
+          children: [
+            {
+              name: "com",
+              path: "decoded/smali/com",
+              isDir: true,
+              size: 0,
+              children: [file("decoded/smali/com/Main.smali"), file("decoded/smali/com/Helper.smali")],
+            },
+          ],
+        },
+      ],
+    },
+    { id: "assets", label: "Assets", nodes: [] },
+    { id: "nativeLibraries", label: "Native Libraries", nodes: [] },
+    { id: "original", label: "Original", nodes: [file("tiny.apk", 4096)] },
+  ];
 }

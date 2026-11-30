@@ -4,6 +4,7 @@ import { errorMessage } from "../services/backend";
 import { useBackend } from "../services/BackendContext";
 import { useAppStore } from "../stores/appStore";
 import type { AppEvent } from "../types/backend";
+import { refreshRecent, refreshTree } from "./useProjectActions";
 
 export function useBackendBootstrap() {
   const backend = useBackend();
@@ -34,6 +35,13 @@ export function useBackendBootstrap() {
         case "settingsChanged":
           store().setSettings(event.payload);
           break;
+        case "projectUpdated":
+          if (store().project?.id === event.payload.id) {
+            store().setProject(event.payload);
+            void refreshTree(backend, event.payload.id);
+          }
+          void refreshRecent(backend);
+          break;
       }
     };
 
@@ -59,6 +67,7 @@ export function useBackendBootstrap() {
         store().setJobs(jobs);
         store().setLogs(logs);
         store().setBackendError(null);
+        await refreshRecent(backend);
       } catch (error) {
         if (!disposed) store().setBackendError(errorMessage(error));
       }

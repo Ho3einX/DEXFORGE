@@ -30,7 +30,7 @@ A compact IDE layout: menu bar on top, the explorer (project file tree) on the l
 ## Phases
 
 1. **Architecture and shell (done).** Rust core with jobs, events, logging with redaction, SQLite settings, the tool manager, Tauri commands, the IDE shell with Welcome, Toolchain Manager, Settings and the log panel.
-2. **Open APK.** Import into a project workspace, APK info, file tree, recent projects, `apktool d`, and viewing the manifest and resources.
+2. **Open APK (done).** Import into a project workspace, APK info, file tree, recent projects, `apktool d`, and viewing the manifest and resources.
 3. **Smali.** `baksmali` disassembly, the Smali editor with tabs, find and save.
 4. **Java view.** JADX output, read only.
 5. **Rebuild and sign.** `apktool b`, `zipalign`, signing with a user keystore and verification, with per-step errors in the log.

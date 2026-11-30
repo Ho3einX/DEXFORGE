@@ -19,7 +19,7 @@ pub enum CoreError {
     Migration { version: u32, reason: String },
     #[error("invalid setting `{key}`: {reason}")]
     InvalidSetting { key: String, reason: String },
-    #[error("tool `{tool}` was not found")]
+    #[error("tool `{tool}` is not available. Open Tools > Toolchain Manager to detect it or set its path")]
     ToolNotFound { tool: String },
     #[error("tool `{tool}` failed with exit code {code:?}: {stderr}")]
     ToolFailed {
@@ -31,6 +31,12 @@ pub enum CoreError {
     UnknownTool(String),
     #[error("path does not exist: {0}")]
     PathNotFound(PathBuf),
+    #[error("invalid APK: {0}")]
+    InvalidApk(String),
+    #[error("project {0} was not found")]
+    ProjectNotFound(String),
+    #[error("invalid input: {0}")]
+    InvalidInput(String),
     #[error("job {0} was not found")]
     JobNotFound(String),
     #[error("operation was cancelled")]
@@ -62,6 +68,9 @@ impl CoreError {
             Self::ToolFailed { .. } => "tool_failed",
             Self::UnknownTool(_) => "unknown_tool",
             Self::PathNotFound(_) => "path_not_found",
+            Self::InvalidApk(_) => "invalid_apk",
+            Self::ProjectNotFound(_) => "project_not_found",
+            Self::InvalidInput(_) => "invalid_input",
             Self::JobNotFound(_) => "job_not_found",
             Self::Cancelled => "cancelled",
             Self::Timeout { .. } => "timeout",

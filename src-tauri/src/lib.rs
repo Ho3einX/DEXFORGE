@@ -59,6 +59,13 @@ pub fn run() {
             commands::logs::logs_recent,
             commands::logs::logs_clear,
             commands::logs::logs_write,
+            commands::projects::project_import,
+            commands::projects::project_open,
+            commands::projects::project_recent,
+            commands::projects::project_remove_recent,
+            commands::projects::project_decode,
+            commands::projects::project_tree,
+            commands::projects::project_read_file,
         ])
         .build(tauri::generate_context!())
         .expect("failed to build the DEXFORGE application");

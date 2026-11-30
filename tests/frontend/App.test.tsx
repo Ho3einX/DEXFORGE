@@ -19,9 +19,9 @@ describe("App shell", () => {
     expect(backend.subscribe).toHaveBeenCalled();
   });
 
-  it("presents unbuilt features as disabled later-phase items", async () => {
+  it("enables Open APK and keeps unbuilt features as disabled later-phase items", async () => {
     renderWithBackend(<App />);
-    for (const button of screen.getAllByRole("button", { name: /open apk/i })) expect(button).toBeDisabled();
+    for (const button of screen.getAllByRole("button", { name: /open apk/i })) expect(button).toBeEnabled();
     expect(screen.queryByLabelText("Inspector")).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole("menuitem", { name: "Build" }));
     const menu = screen.getByRole("menu", { name: "Build" });

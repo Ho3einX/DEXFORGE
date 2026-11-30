@@ -1,4 +1,5 @@
 mod migrations;
+mod recent;
 pub mod settings;
 
 use std::collections::BTreeMap;
@@ -12,6 +13,7 @@ use crate::core::jobs::{JobId, JobSnapshot, JobState};
 use crate::core::time::now_millis;
 
 pub use migrations::{Migration, MIGRATIONS};
+pub use recent::RecentProject;
 
 #[derive(Clone)]
 pub struct Database {

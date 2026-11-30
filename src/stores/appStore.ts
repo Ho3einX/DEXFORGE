@@ -1,8 +1,28 @@
 import { create } from "zustand";
 
-import type { AppInfo, AppSettings, JobSnapshot, LogRecord, ToolchainReport, ToolId } from "../types/backend";
+import type {
+  AppInfo,
+  AppSettings,
+  FileContent,
+  JobSnapshot,
+  LogRecord,
+  Project,
+  RecentProject,
+  ToolchainReport,
+  ToolId,
+  TreeGroup,
+} from "../types/backend";
 
-export type ScreenId = "welcome" | "toolchain" | "settings";
+export type ScreenId = "welcome" | "toolchain" | "settings" | "project";
+
+export const INFO_TAB = "info";
+
+export interface EditorTab {
+  path: string;
+  name: string;
+  file: FileContent | null;
+  error: string | null;
+}
 export type BottomTab = "tasks" | "logs";
 
 export const MAX_LOG_RECORDS = 5000;
@@ -49,6 +69,14 @@ export interface AppStore {
   selectedTool: ToolId | null;
   panels: PanelVisibility;
   layoutRevision: number;
+  project: Project | null;
+  tree: TreeGroup[] | null;
+  treeError: string | null;
+  recent: RecentProject[];
+  decodeJobId: string | null;
+  projectError: string | null;
+  tabs: EditorTab[];
+  activeTab: string;
   setInfo(info: AppInfo): void;
   setSettings(settings: AppSettings): void;
   setToolchain(report: ToolchainReport | null): void;
@@ -64,6 +92,16 @@ export interface AppStore {
   setPanelVisible(panel: keyof PanelVisibility, visible: boolean): void;
   togglePanel(panel: keyof PanelVisibility): void;
   resetLayout(): void;
+  setProject(project: Project): void;
+  closeProject(): void;
+  setTree(tree: TreeGroup[] | null, error?: string | null): void;
+  setRecent(recent: RecentProject[]): void;
+  setDecodeJob(id: string | null): void;
+  setProjectError(message: string | null): void;
+  openTab(path: string, name: string): void;
+  updateTab(path: string, update: Partial<Pick<EditorTab, "file" | "error">>): void;
+  closeTab(path: string): void;
+  setActiveTab(tab: string): void;
 }
 
 export const useAppStore = create<AppStore>((set, get) => ({
@@ -78,6 +116,14 @@ export const useAppStore = create<AppStore>((set, get) => ({
   selectedTool: null,
   panels: loadPanelVisibility(),
   layoutRevision: 0,
+  project: null,
+  tree: null,
+  treeError: null,
+  recent: [],
+  decodeJobId: null,
+  projectError: null,
+  tabs: [],
+  activeTab: INFO_TAB,
   setInfo: (info) => set({ info }),
   setSettings: (settings) => set({ settings }),
   setToolchain: (toolchain) => set({ toolchain }),
@@ -113,6 +159,43 @@ export const useAppStore = create<AppStore>((set, get) => ({
     savePanelVisibility(panels);
     set((state) => ({ panels, layoutRevision: state.layoutRevision + 1 }));
   },
+  setProject: (project) =>
+    set((state) =>
+      state.project?.id === project.id
+        ? { project }
+        : { project, tree: null, treeError: null, tabs: [], activeTab: INFO_TAB, decodeJobId: null, screen: "project" },
+    ),
+  closeProject: () =>
+    set((state) => ({
+      project: null,
+      tree: null,
+      treeError: null,
+      tabs: [],
+      activeTab: INFO_TAB,
+      decodeJobId: null,
+      screen: state.screen === "project" ? "welcome" : state.screen,
+    })),
+  setTree: (tree, treeError = null) => set({ tree, treeError }),
+  setRecent: (recent) => set({ recent }),
+  setDecodeJob: (decodeJobId) => set({ decodeJobId }),
+  setProjectError: (projectError) => set({ projectError }),
+  openTab: (path, name) =>
+    set((state) => ({
+      screen: "project",
+      activeTab: path,
+      tabs: state.tabs.some((tab) => tab.path === path) ? state.tabs : [...state.tabs, { path, name, file: null, error: null }],
+    })),
+  updateTab: (path, update) =>
+    set((state) => ({ tabs: state.tabs.map((tab) => (tab.path === path ? { ...tab, ...update } : tab)) })),
+  closeTab: (path) =>
+    set((state) => {
+      const index = state.tabs.findIndex((tab) => tab.path === path);
+      const tabs = state.tabs.filter((tab) => tab.path !== path);
+      if (state.activeTab !== path) return { tabs };
+      const next = tabs[Math.min(index, tabs.length - 1)];
+      return { tabs, activeTab: next ? next.path : INFO_TAB };
+    }),
+  setActiveTab: (activeTab) => set({ activeTab, screen: "project" }),
 }));
 
 export function sortedJobs(jobs: Record<string, JobSnapshot>): JobSnapshot[] {

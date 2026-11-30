@@ -40,4 +40,18 @@ pub const MIGRATIONS: &[Migration] = &[
             );
         ",
     },
+    Migration {
+        version: 3,
+        name: "recent_projects",
+        sql: "
+            CREATE TABLE recent_projects (
+                id TEXT PRIMARY KEY NOT NULL,
+                name TEXT NOT NULL,
+                package_name TEXT,
+                project_dir TEXT NOT NULL,
+                opened_at INTEGER NOT NULL
+            );
+            CREATE INDEX recent_projects_opened_at ON recent_projects (opened_at DESC);
+        ",
+    },
 ];

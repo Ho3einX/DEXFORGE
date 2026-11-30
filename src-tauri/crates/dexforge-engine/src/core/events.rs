@@ -3,6 +3,7 @@ use tokio::sync::broadcast;
 
 use crate::core::jobs::JobSnapshot;
 use crate::core::logging::LogRecord;
+use crate::project::Project;
 use crate::storage::settings::AppSettings;
 use crate::tools::ToolchainReport;
 
@@ -15,6 +16,7 @@ pub enum AppEvent {
     Log(LogRecord),
     ToolchainUpdated(ToolchainReport),
     SettingsChanged(AppSettings),
+    ProjectUpdated(Box<Project>),
 }
 
 #[derive(Clone)]

@@ -7,6 +7,7 @@ use crate::core::error::CoreResult;
 use crate::core::events::EventBus;
 use crate::core::jobs::{JobId, JobManager};
 use crate::core::logging::{LoggingConfig, LoggingEngine};
+use crate::project::ProjectManager;
 use crate::storage::settings::{AppSettings, SettingsManager};
 use crate::storage::Database;
 use crate::tools::{Environment, ToolManager};
@@ -44,6 +45,7 @@ pub struct AppInfo {
     pub schema_version: u32,
     pub log_file: Option<String>,
     pub default_managed_tools_dir: String,
+    pub projects_dir: String,
     pub os: &'static str,
     pub arch: &'static str,
 }
@@ -56,6 +58,7 @@ pub struct AppCore {
     pub logging: LoggingEngine,
     pub settings: SettingsManager,
     pub tools: ToolManager,
+    pub projects: ProjectManager,
     data_dir: PathBuf,
     database_path: PathBuf,
 }
@@ -88,6 +91,13 @@ impl AppCore {
             config.environment,
             config.managed_tools_dir,
         );
+        let projects = ProjectManager::new(
+            &config.data_dir,
+            database.clone(),
+            bus.clone(),
+            jobs.clone(),
+            tools.clone(),
+        );
         Ok(Self {
             bus,
             database,
@@ -95,6 +105,7 @@ impl AppCore {
             logging,
             settings,
             tools,
+            projects,
             data_dir: config.data_dir,
             database_path,
         })
@@ -137,6 +148,7 @@ impl AppCore {
             schema_version: self.database.schema_version().unwrap_or_default(),
             log_file: self.logging.log_file().map(|p| p.display().to_string()),
             default_managed_tools_dir: self.tools.default_managed_dir().display().to_string(),
+            projects_dir: self.projects.root().display().to_string(),
             os: std::env::consts::OS,
             arch: std::env::consts::ARCH,
         }

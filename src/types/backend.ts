@@ -102,6 +102,7 @@ export interface AppInfo {
   schemaVersion: number;
   logFile: string | null;
   defaultManagedToolsDir: string;
+  projectsDir: string;
   os: string;
   arch: string;
 }
@@ -110,8 +111,107 @@ export type AppEvent =
   | { type: "jobUpdated"; payload: JobSnapshot }
   | { type: "log"; payload: LogRecord }
   | { type: "toolchainUpdated"; payload: ToolchainReport }
-  | { type: "settingsChanged"; payload: AppSettings };
+  | { type: "settingsChanged"; payload: AppSettings }
+  | { type: "projectUpdated"; payload: Project };
 
 export type DeepPartial<T> = {
   [K in keyof T]?: T[K] extends object ? DeepPartial<T[K]> | null : T[K] | null;
 };
+
+export interface DexHeader {
+  version: string;
+  fileSize: number;
+  classDefs: number;
+}
+
+export interface DexFile {
+  name: string;
+  size: number;
+  header: DexHeader | null;
+  error: string | null;
+}
+
+export interface NativeAbi {
+  abi: string;
+  libraries: { name: string; size: number }[];
+}
+
+export interface EntryGroup {
+  count: number;
+  totalSize: number;
+}
+
+export interface ApkSummary {
+  fileSize: number;
+  entryCount: number;
+  dexFiles: DexFile[];
+  nativeAbis: NativeAbi[];
+  assets: EntryGroup;
+  resources: EntryGroup;
+  hasResourceTable: boolean;
+  other: EntryGroup;
+}
+
+export interface ManifestInfo {
+  packageName: string | null;
+  versionName: string | null;
+  versionCode: string | null;
+  minSdk: string | null;
+  targetSdk: string | null;
+  permissions: string[];
+}
+
+export interface Project {
+  id: string;
+  name: string;
+  dir: string;
+  apkFile: string;
+  sourcePath: string;
+  importedAt: number;
+  apk: ApkSummary;
+  manifest: ManifestInfo | null;
+  manifestError: string | null;
+  decodedAt: number | null;
+}
+
+export interface ImportedProject {
+  project: Project;
+  decodeJob: string;
+}
+
+export interface RecentProject {
+  id: string;
+  name: string;
+  packageName: string | null;
+  projectDir: string;
+  openedAt: number;
+  available: boolean;
+}
+
+export type TreeGroupId = "manifest" | "resources" | "smali" | "assets" | "nativeLibraries" | "original" | "other";
+
+export interface FileNode {
+  name: string;
+  path: string;
+  isDir: boolean;
+  size: number;
+  children: FileNode[];
+}
+
+export interface TreeGroup {
+  id: TreeGroupId;
+  label: string;
+  nodes: FileNode[];
+}
+
+export type FileKind = "text" | "binary" | "tooLarge";
+
+export interface FileContent {
+  path: string;
+  name: string;
+  size: number;
+  kind: FileKind;
+  language: string;
+  content: string | null;
+  limit: number;
+}

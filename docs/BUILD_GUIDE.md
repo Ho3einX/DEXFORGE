@@ -58,6 +58,8 @@ cargo clippy --workspace --all-targets -- -D warnings
 
 Some integration tests create shell scripts to stand in for tools and are compiled only on Unix; on Windows the unit tests still cover version parsing, lookup rules (including `.exe`, `.bat` and `.cmd` resolution), settings, storage, jobs and redaction.
 
+`tests/project_manager.rs` includes a real `apktool d` run. It builds a tiny APK at test time from `tests/fixtures/tiny-apk` with `javac`, `d8` and `aapt2`, so it needs `JAVA_HOME`, `ANDROID_HOME` (build-tools and one platform) and Apktool, for example `npm run tools:fetch` plus `DEXFORGE_TOOLS_DIR` pointing at the fetched tools. When any of these is missing the test prints `SKIPPED ...` with the reason and passes. No APK binaries are committed.
+
 ## 5. Build installers
 
 ```powershell

@@ -4,6 +4,7 @@ use std::process::Stdio;
 use std::time::{Duration, Instant};
 
 use serde::Serialize;
+use tokio::io::{AsyncBufReadExt, BufReader, Lines};
 use tokio::process::Command;
 use tokio_util::sync::CancellationToken;
 
@@ -88,10 +89,7 @@ impl ProcessOutput {
     }
 }
 
-pub async fn run_process(
-    spec: &CommandSpec,
-    cancel: Option<&CancellationToken>,
-) -> CoreResult<ProcessOutput> {
+fn build_command(spec: &CommandSpec) -> Command {
     let mut command = Command::new(&spec.program);
     command
         .args(&spec.args)
@@ -110,7 +108,14 @@ pub async fn run_process(
         const CREATE_NO_WINDOW: u32 = 0x0800_0000;
         command.creation_flags(CREATE_NO_WINDOW);
     }
+    command
+}
 
+pub async fn run_process(
+    spec: &CommandSpec,
+    cancel: Option<&CancellationToken>,
+) -> CoreResult<ProcessOutput> {
+    let mut command = build_command(spec);
     let started = Instant::now();
     let child = command
         .spawn()
@@ -133,6 +138,78 @@ pub async fn run_process(
         stderr: String::from_utf8_lossy(&output.stderr).into_owned(),
         duration_ms: started.elapsed().as_millis() as u64,
     })
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OutputStream {
+    Stdout,
+    Stderr,
+}
+
+pub async fn run_process_streaming(
+    spec: &CommandSpec,
+    cancel: &CancellationToken,
+    mut on_line: impl FnMut(OutputStream, &str) + Send,
+) -> CoreResult<ProcessOutput> {
+    let mut command = build_command(spec);
+    let started = Instant::now();
+    let mut child = command
+        .spawn()
+        .map_err(|error| CoreError::io(format!("starting `{}`", spec.program.display()), error))?;
+    let running = |error| CoreError::io(format!("running `{}`", spec.program.display()), error);
+    let mut stdout_lines = child.stdout.take().map(|out| BufReader::new(out).lines());
+    let mut stderr_lines = child.stderr.take().map(|err| BufReader::new(err).lines());
+    let mut stdout = String::new();
+    let mut stderr = String::new();
+
+    let collect = async {
+        while stdout_lines.is_some() || stderr_lines.is_some() {
+            let (stream, line) = tokio::select! {
+                line = next_line(&mut stdout_lines) => (OutputStream::Stdout, line.map_err(running)?),
+                line = next_line(&mut stderr_lines) => (OutputStream::Stderr, line.map_err(running)?),
+            };
+            let Some(line) = line else {
+                match stream {
+                    OutputStream::Stdout => stdout_lines = None,
+                    OutputStream::Stderr => stderr_lines = None,
+                }
+                continue;
+            };
+            on_line(stream, &line);
+            let target = match stream {
+                OutputStream::Stdout => &mut stdout,
+                OutputStream::Stderr => &mut stderr,
+            };
+            target.push_str(&line);
+            target.push('\n');
+        }
+        child.wait().await.map_err(running)
+    };
+
+    let status = tokio::select! {
+        biased;
+        _ = cancel.cancelled() => return Err(CoreError::Cancelled),
+        result = tokio::time::timeout(spec.timeout, collect) => match result {
+            Ok(status) => status?,
+            Err(_) => return Err(CoreError::Timeout { seconds: spec.timeout.as_secs() }),
+        },
+    };
+
+    Ok(ProcessOutput {
+        exit_code: status.code(),
+        stdout,
+        stderr,
+        duration_ms: started.elapsed().as_millis() as u64,
+    })
+}
+
+async fn next_line<R: tokio::io::AsyncBufRead + Unpin>(
+    lines: &mut Option<Lines<R>>,
+) -> std::io::Result<Option<String>> {
+    match lines {
+        Some(lines) => lines.next_line().await,
+        None => std::future::pending().await,
+    }
 }
 
 #[cfg(all(test, unix))]
@@ -170,6 +247,38 @@ mod tests {
         });
         assert!(matches!(
             run_process(&spec, Some(&token)).await,
+            Err(CoreError::Cancelled)
+        ));
+    }
+
+    #[tokio::test]
+    async fn streams_lines_from_both_outputs() {
+        let spec =
+            CommandSpec::new("sh").args(["-c", "echo one; echo two 1>&2; echo three; exit 4"]);
+        let mut seen = Vec::new();
+        let output = run_process_streaming(&spec, &CancellationToken::new(), |stream, line| {
+            seen.push((stream, line.to_string()))
+        })
+        .await
+        .unwrap();
+        assert_eq!(output.exit_code, Some(4));
+        assert_eq!(output.stdout, "one\nthree\n");
+        assert_eq!(output.stderr, "two\n");
+        assert_eq!(seen.len(), 3);
+        assert!(seen.contains(&(OutputStream::Stderr, "two".to_string())));
+    }
+
+    #[tokio::test]
+    async fn streaming_honours_cancellation() {
+        let token = CancellationToken::new();
+        let trigger = token.clone();
+        tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_millis(100)).await;
+            trigger.cancel();
+        });
+        let spec = CommandSpec::new("sh").args(["-c", "echo started; sleep 30"]);
+        assert!(matches!(
+            run_process_streaming(&spec, &token, |_, _| {}).await,
             Err(CoreError::Cancelled)
         ));
     }

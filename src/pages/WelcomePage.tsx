@@ -1,8 +1,8 @@
-import { FileArchive, RefreshCw, Settings, Wrench } from "lucide-react";
+import { FileArchive, FolderOpen, RefreshCw, Settings, Trash2, Wrench } from "lucide-react";
 
 import { Logo } from "../components/Logo";
-import { LATER_PHASE_LABEL } from "../components/PhaseTag";
 import { ToolStateBadge } from "../components/StatusBadge";
+import { useProjectActions } from "../hooks/useProjectActions";
 import { useToolchainActions } from "../hooks/useToolchainActions";
 import { useAppStore } from "../stores/appStore";
 
@@ -10,7 +10,9 @@ export function WelcomePage() {
   const toolchain = useAppStore((state) => state.toolchain);
   const openScreen = useAppStore((state) => state.openScreen);
   const selectTool = useAppStore((state) => state.selectTool);
+  const recent = useAppStore((state) => state.recent);
   const { detect, detecting, error, available } = useToolchainActions();
+  const { openApk, openRecent, removeRecent } = useProjectActions();
 
   return (
     <div className="h-full overflow-y-auto">
@@ -30,9 +32,13 @@ export function WelcomePage() {
             </h2>
             <ul className="space-y-1">
               <li>
-                <button type="button" disabled title={LATER_PHASE_LABEL} className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-[13px] text-fg-secondary/60">
+                <button
+                  type="button"
+                  disabled={!available}
+                  onClick={() => void openApk()}
+                  className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-[13px] text-brand-bright enabled:hover:bg-bg-panel disabled:text-fg-secondary/60"
+                >
                   <FileArchive size={15} /> Open APK…
-                  <span className="ml-auto text-[10px] uppercase tracking-wide">{LATER_PHASE_LABEL}</span>
                 </button>
               </li>
               <li>
@@ -47,8 +53,41 @@ export function WelcomePage() {
               </li>
             </ul>
 
-            <h2 className="mb-2 mt-8 text-[11px] font-semibold uppercase tracking-wider text-fg-secondary">Recent projects</h2>
-            <p className="px-2 text-[12px] text-fg-secondary">APK projects can be opened once import ships in the next phase.</p>
+            <h2 id="recent-heading" className="mb-2 mt-8 text-[11px] font-semibold uppercase tracking-wider text-fg-secondary">
+              Recent projects
+            </h2>
+            {recent.length === 0 ? (
+              <p className="px-2 text-[12px] text-fg-secondary">No recent projects. Open an APK to create one.</p>
+            ) : (
+              <ul aria-labelledby="recent-heading" className="space-y-0.5">
+                {recent.map((entry) => (
+                  <li key={entry.id} className="group flex items-center rounded hover:bg-bg-panel">
+                    <button
+                      type="button"
+                      disabled={!entry.available}
+                      onClick={() => void openRecent(entry.id)}
+                      title={entry.available ? entry.projectDir : `Missing: ${entry.projectDir}`}
+                      className="flex min-w-0 flex-1 items-center gap-2 px-2 py-1 text-left text-[12px] disabled:opacity-60"
+                    >
+                      <FolderOpen size={14} className="shrink-0 text-brand-bright" />
+                      <span className="truncate">{entry.name}</span>
+                      <span className="truncate font-mono text-[11px] text-fg-secondary">
+                        {entry.available ? (entry.packageName ?? "") : "project folder missing"}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={`Remove ${entry.name} from recent projects`}
+                      title="Remove from list (files are kept)"
+                      onClick={() => void removeRecent(entry.id)}
+                      className="mr-1 rounded p-1 text-fg-secondary opacity-0 hover:text-fg-primary focus:opacity-100 group-hover:opacity-100"
+                    >
+                      <Trash2 size={12} />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
 
             <h2 className="mb-2 mt-8 text-[11px] font-semibold uppercase tracking-wider text-fg-secondary">Setup</h2>
             <ol className="list-decimal space-y-1 pl-6 text-[12px] leading-5 text-fg-secondary">

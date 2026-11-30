@@ -1,9 +1,9 @@
 import type { ComponentType } from "react";
-import { FileArchive, House, Settings, Wrench } from "lucide-react";
+import { House, Settings, Wrench } from "lucide-react";
 
-import { LATER_PHASE_LABEL, PhaseTag } from "../components/PhaseTag";
 import { useAppStore, type ScreenId } from "../stores/appStore";
 import { PanelHeader } from "./PanelHeader";
+import { ProjectExplorer } from "./ProjectExplorer";
 
 const SCREENS: { label: string; icon: ComponentType<{ size?: number; className?: string }>; screen: ScreenId }[] = [
   { label: "Welcome", icon: House, screen: "welcome" },
@@ -24,18 +24,7 @@ export function LeftSidebar({ onClose }: { onClose: () => void }) {
       <PanelHeader title="Explorer" onClose={onClose} />
       <div className="min-h-0 flex-1 overflow-y-auto">
         <SectionTitle>Project files</SectionTitle>
-        <div className="px-3 pb-2">
-          <p className="text-[12px] text-fg-secondary">No APK open.</p>
-          <button
-            type="button"
-            disabled
-            title={LATER_PHASE_LABEL}
-            className="mt-1 flex w-full items-center gap-2 rounded py-1 text-left text-[12px] text-fg-secondary disabled:opacity-55"
-          >
-            <FileArchive size={14} /> Open APK…
-            <PhaseTag />
-          </button>
-        </div>
+        <ProjectExplorer />
 
         <SectionTitle>Workspace</SectionTitle>
         {SCREENS.map(({ label, icon: Icon, screen: target }) => {

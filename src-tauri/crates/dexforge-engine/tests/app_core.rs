@@ -21,7 +21,7 @@ async fn core_runs_detection_as_a_job_and_persists_everything() {
     let mut events = core.bus.subscribe();
 
     let info = core.info();
-    assert_eq!(info.schema_version, 2);
+    assert_eq!(info.schema_version, 3);
     assert!(info.database_path.ends_with("dexforge.db"));
 
     let id = core.start_toolchain_detection();
