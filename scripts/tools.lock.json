@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "tools": [
+    {
+      "id": "jadx",
+      "version": "1.5.7",
+      "url": "https://github.com/skylot/jadx/releases/download/v1.5.7/jadx-1.5.7.zip",
+      "sha256": "1755e4242ade71a077438723689f404079592ec7764a3a0572f98fef94ebcbf3",
+      "kind": "zip",
+      "target": "jadx-1.5.7"
+    },
+    {
+      "id": "apktool",
+      "version": "3.0.3",
+      "url": "https://github.com/iBotPeaches/Apktool/releases/download/v3.0.3/apktool_3.0.3.jar",
+      "sha256": "dbf930b076c6b9be08d57c449cacefc3bdd6b71ebd59b3066fc0e1f5b14f9423",
+      "kind": "file",
+      "target": "apktool/apktool_3.0.3.jar"
+    },
+    {
+      "id": "smali",
+      "version": "3.0.10",
+      "url": "https://github.com/baksmali/smali/releases/download/3.0.10/smali-3.0.10-fat-release.jar",
+      "sha256": "32fa0e88a6c397b3922201adf5f3e534fbaed5a663c71d0c558c3ddce0af844a",
+      "kind": "file",
+      "target": "smali/smali-3.0.10-fat-release.jar"
+    },
+    {
+      "id": "baksmali",
+      "version": "3.0.10",
+      "url": "https://github.com/baksmali/smali/releases/download/3.0.10/baksmali-3.0.10-fat-release.jar",
+      "sha256": "37ae4a41a8886e15c20b8362fa4250f96bbdb55e1a608199ad8b5dff068b588f",
+      "kind": "file",
+      "target": "smali/baksmali-3.0.10-fat-release.jar"
+    }
+  ]
+}
