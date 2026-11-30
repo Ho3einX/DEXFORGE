@@ -1,6 +1,8 @@
 pub mod apk;
 pub mod core;
+pub mod java;
 pub mod project;
+pub mod smali;
 pub mod storage;
 pub mod tools;
 

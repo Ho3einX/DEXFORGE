@@ -1,13 +1,15 @@
-import { ListChecks, ScrollText } from "lucide-react";
+import { ListChecks, ScrollText, Search } from "lucide-react";
 
 import { useAppStore, type BottomTab } from "../stores/appStore";
 import { LogsPanel } from "./LogsPanel";
 import { PanelHeader } from "./PanelHeader";
+import { SearchPanel } from "./SearchPanel";
 import { TasksPanel } from "./TasksPanel";
 
 const TABS: { id: BottomTab; label: string; icon: typeof ListChecks }[] = [
   { id: "logs", label: "Log", icon: ScrollText },
   { id: "tasks", label: "Tasks", icon: ListChecks },
+  { id: "search", label: "Search", icon: Search },
 ];
 
 export function BottomPanel({ onClose }: { onClose: () => void }) {
@@ -36,7 +38,7 @@ export function BottomPanel({ onClose }: { onClose: () => void }) {
         }
       />
       <div className="min-h-0 flex-1" role="tabpanel">
-        {tab === "tasks" ? <TasksPanel /> : <LogsPanel />}
+        {tab === "tasks" ? <TasksPanel /> : tab === "search" ? <SearchPanel /> : <LogsPanel />}
       </div>
     </section>
   );

@@ -11,6 +11,8 @@ import type {
   LogRecord,
   Project,
   RecentProject,
+  SearchResults,
+  SmaliValidation,
   ToolchainReport,
   TreeGroup,
   ToolId,
@@ -44,10 +46,16 @@ export interface BackendClient {
   openProject(id: string): Promise<Project>;
   recentProjects(): Promise<RecentProject[]>;
   removeRecentProject(id: string): Promise<boolean>;
-  decodeProject(id: string): Promise<string>;
+  decodeProject(id: string, overwriteEdits?: boolean): Promise<string>;
+  disassembleProject(id: string, dex: string | null, overwriteEdits?: boolean): Promise<string>;
+  decompileJava(id: string, force?: boolean): Promise<string | null>;
   projectTree(id: string): Promise<TreeGroup[]>;
   readProjectFile(id: string, path: string): Promise<FileContent>;
+  writeProjectFile(id: string, path: string, content: string): Promise<Project>;
+  validateSmali(id: string, path: string): Promise<SmaliValidation>;
+  searchProject(id: string, query: string, caseSensitive: boolean): Promise<SearchResults>;
   subscribe(handler: (event: AppEvent) => void): Promise<() => void>;
+  onCloseRequested(handler: () => Promise<boolean>): Promise<() => void>;
   pickPath(options: PickPathOptions): Promise<string | null>;
   closeWindow(): Promise<void>;
 }
@@ -140,8 +148,14 @@ class TauriBackend implements BackendClient {
   removeRecentProject(id: string) {
     return this.call<boolean>("project_remove_recent", { id });
   }
-  decodeProject(id: string) {
-    return this.call<string>("project_decode", { id });
+  decodeProject(id: string, overwriteEdits = false) {
+    return this.call<string>("project_decode", { id, overwriteEdits });
+  }
+  disassembleProject(id: string, dex: string | null, overwriteEdits = false) {
+    return this.call<string>("project_disassemble", { id, dex, overwriteEdits });
+  }
+  decompileJava(id: string, force = false) {
+    return this.call<string | null>("project_decompile_java", { id, force });
   }
   projectTree(id: string) {
     return this.call<TreeGroup[]>("project_tree", { id });
@@ -149,9 +163,25 @@ class TauriBackend implements BackendClient {
   readProjectFile(id: string, path: string) {
     return this.call<FileContent>("project_read_file", { id, path });
   }
+  writeProjectFile(id: string, path: string, content: string) {
+    return this.call<Project>("project_write_file", { id, path, content });
+  }
+  validateSmali(id: string, path: string) {
+    return this.call<SmaliValidation>("project_validate_smali", { id, path });
+  }
+  searchProject(id: string, query: string, caseSensitive: boolean) {
+    return this.call<SearchResults>("project_search", { id, query, caseSensitive });
+  }
   async subscribe(handler: (event: AppEvent) => void) {
     const { listen } = await import("@tauri-apps/api/event");
     return listen<AppEvent>(EVENT_CHANNEL, (event) => handler(event.payload));
+  }
+  async onCloseRequested(handler: () => Promise<boolean>) {
+    const { getCurrentWindow } = await import("@tauri-apps/api/window");
+    const window = getCurrentWindow();
+    return window.onCloseRequested(async (event) => {
+      if (!(await handler())) event.preventDefault();
+    });
   }
   async pickPath(options: PickPathOptions) {
     const { open } = await import("@tauri-apps/plugin-dialog");
@@ -231,13 +261,31 @@ class UnavailableBackend implements BackendClient {
   decodeProject() {
     return this.fail<string>();
   }
+  disassembleProject() {
+    return this.fail<string>();
+  }
+  decompileJava() {
+    return this.fail<string | null>();
+  }
   projectTree() {
     return this.fail<TreeGroup[]>();
   }
   readProjectFile() {
     return this.fail<FileContent>();
   }
+  writeProjectFile() {
+    return this.fail<Project>();
+  }
+  validateSmali() {
+    return this.fail<SmaliValidation>();
+  }
+  searchProject() {
+    return this.fail<SearchResults>();
+  }
   subscribe() {
+    return Promise.resolve(() => undefined);
+  }
+  onCloseRequested() {
     return Promise.resolve(() => undefined);
   }
   pickPath() {

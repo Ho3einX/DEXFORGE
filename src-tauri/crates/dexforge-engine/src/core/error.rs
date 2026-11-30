@@ -37,6 +37,8 @@ pub enum CoreError {
     ProjectNotFound(String),
     #[error("invalid input: {0}")]
     InvalidInput(String),
+    #[error("{} saved edit(s) would be replaced: {}. Confirm to overwrite them", .files.len(), summarize(.files))]
+    EditsWouldBeLost { files: Vec<String> },
     #[error("job {0} was not found")]
     JobNotFound(String),
     #[error("operation was cancelled")]
@@ -47,6 +49,20 @@ pub enum CoreError {
     NotImplemented(&'static str),
     #[error("internal error: {0}")]
     Internal(String),
+}
+
+fn summarize(files: &[String]) -> String {
+    const SHOWN: usize = 3;
+    let mut text = files
+        .iter()
+        .take(SHOWN)
+        .map(String::as_str)
+        .collect::<Vec<_>>()
+        .join(", ");
+    if files.len() > SHOWN {
+        text.push_str(&format!(" and {} more", files.len() - SHOWN));
+    }
+    text
 }
 
 impl CoreError {
@@ -71,6 +87,7 @@ impl CoreError {
             Self::InvalidApk(_) => "invalid_apk",
             Self::ProjectNotFound(_) => "project_not_found",
             Self::InvalidInput(_) => "invalid_input",
+            Self::EditsWouldBeLost { .. } => "edits_would_be_lost",
             Self::JobNotFound(_) => "job_not_found",
             Self::Cancelled => "cancelled",
             Self::Timeout { .. } => "timeout",

@@ -2,6 +2,7 @@ use std::path::Path;
 use std::time::Duration;
 
 use crate::core::error::{CoreError, CoreResult};
+use crate::core::fs::{remove_dir_if_exists, tail_lines};
 use crate::core::jobs::JobContext;
 use crate::core::process::{run_process_streaming, OutputStream};
 use crate::tools::{ResolvedTool, ToolId};
@@ -64,16 +65,7 @@ fn log_line(stream: OutputStream, line: &str) {
 }
 
 fn tail(text: &str) -> String {
-    let lines: Vec<&str> = text.lines().filter(|l| !l.trim().is_empty()).collect();
-    lines[lines.len().saturating_sub(ERROR_TAIL_LINES)..].join("\n")
-}
-
-fn remove_dir(path: &Path) -> CoreResult<()> {
-    if path.exists() {
-        std::fs::remove_dir_all(path)
-            .map_err(|error| CoreError::io(format!("removing {}", path.display()), error))?;
-    }
-    Ok(())
+    tail_lines(text, ERROR_TAIL_LINES)
 }
 
 pub async fn run_apktool_decode(
@@ -85,7 +77,7 @@ pub async fn run_apktool_decode(
     dex_total: usize,
 ) -> CoreResult<()> {
     let partial = output_dir.with_extension("partial");
-    remove_dir(&partial)?;
+    remove_dir_if_exists(&partial)?;
     std::fs::create_dir_all(framework_dir)
         .map_err(|error| CoreError::io(format!("creating {}", framework_dir.display()), error))?;
     let spec = apktool
@@ -113,12 +105,12 @@ pub async fn run_apktool_decode(
     let output = match result {
         Ok(output) => output,
         Err(error) => {
-            remove_dir(&partial)?;
+            remove_dir_if_exists(&partial)?;
             return Err(error);
         }
     };
     if !output.success() {
-        remove_dir(&partial)?;
+        remove_dir_if_exists(&partial)?;
         return Err(CoreError::ToolFailed {
             tool: ToolId::Apktool.to_string(),
             code: output.exit_code,
@@ -126,14 +118,14 @@ pub async fn run_apktool_decode(
         });
     }
     if !partial.join("AndroidManifest.xml").is_file() {
-        remove_dir(&partial)?;
+        remove_dir_if_exists(&partial)?;
         return Err(CoreError::ToolFailed {
             tool: ToolId::Apktool.to_string(),
             code: output.exit_code,
             stderr: "Apktool finished without writing AndroidManifest.xml".into(),
         });
     }
-    remove_dir(output_dir)?;
+    remove_dir_if_exists(output_dir)?;
     std::fs::rename(&partial, output_dir).map_err(|error| {
         CoreError::io(format!("moving {} into place", partial.display()), error)
     })?;

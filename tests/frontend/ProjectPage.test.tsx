@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { App } from "../../src/App";
 import { ProjectPage } from "../../src/pages/ProjectPage";
 import { BackendError } from "../../src/services/backend";
-import { useAppStore } from "../../src/stores/appStore";
+import { newTab, useAppStore } from "../../src/stores/appStore";
 import { fakeBackend, job, project, projectTree, renderWithBackend, resetStore } from "./fixtures";
 
 describe("Project info view", () => {
@@ -46,7 +46,7 @@ describe("Project info view", () => {
     expect(screen.getByRole("alert")).toHaveTextContent("Decoding failed (tool_not_found): tool `apktool` is not available");
     expect(screen.getByText("Available after Apktool decodes the manifest.")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: /retry/i }));
-    expect(backend.decodeProject).toHaveBeenCalledWith("tiny-1a2b3c4d");
+    expect(backend.decodeProject).toHaveBeenCalledWith("tiny-1a2b3c4d", false);
     await userEvent.click(screen.getByRole("button", { name: /open toolchain manager/i }));
     expect(useAppStore.getState().screen).toBe("toolchain");
   });
@@ -71,12 +71,10 @@ describe("Project info view", () => {
 describe("File tabs", () => {
   beforeEach(resetStore);
 
-  const tab = (path: string, file: Partial<NonNullable<ReturnType<typeof useAppStore.getState>["tabs"][number]["file"]>>) => ({
-    path,
-    name: path.split("/").pop() ?? path,
-    error: null,
-    file: { path, name: path, size: 10, kind: "text" as const, language: "smali", content: "", limit: 2097152, ...file },
-  });
+  const tab = (path: string, file: Partial<NonNullable<ReturnType<typeof useAppStore.getState>["tabs"][number]["file"]>>) => {
+    const loaded = { path, name: path, size: 10, kind: "text" as const, language: "smali", content: "", limit: 2097152, editable: false, ...file };
+    return { ...newTab(path, path.split("/").pop() ?? path), file: loaded, content: loaded.content };
+  };
 
   it("renders text read-only, binary and oversized files as info, and closes tabs", async () => {
     useAppStore.setState({
@@ -110,7 +108,7 @@ describe("File tabs", () => {
     useAppStore.setState({
       project: project(),
       screen: "project",
-      tabs: [{ path: "decoded/x.xml", name: "x.xml", file: null, error: "invalid input: outside the project" }],
+      tabs: [{ ...newTab("decoded/x.xml", "x.xml"), error: "invalid input: outside the project" }],
       activeTab: "decoded/x.xml",
     });
     renderWithBackend(<ProjectPage />);

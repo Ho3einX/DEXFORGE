@@ -24,6 +24,7 @@ pub enum GroupId {
     Manifest,
     Resources,
     Smali,
+    JavaSources,
     Assets,
     NativeLibraries,
     Original,
@@ -36,6 +37,7 @@ impl GroupId {
             Self::Manifest => "Manifest",
             Self::Resources => "Resources",
             Self::Smali => "Smali",
+            Self::JavaSources => "Java Sources",
             Self::Assets => "Assets",
             Self::NativeLibraries => "Native Libraries",
             Self::Original => "Original",
@@ -70,6 +72,21 @@ pub struct FileContent {
     pub language: String,
     pub content: Option<String>,
     pub limit: u64,
+    pub editable: bool,
+}
+
+const EDITABLE_EXTENSIONS: [&str; 5] = ["smali", "xml", "yml", "yaml", "json"];
+
+pub fn is_editable(relative_path: &str) -> bool {
+    let inside_decoded = relative_path
+        .strip_prefix("decoded/")
+        .is_some_and(|rest| !rest.is_empty() && !rest.starts_with("original/"));
+    let extension = relative_path
+        .rsplit_once('.')
+        .map(|(_, ext)| ext.to_ascii_lowercase());
+    inside_decoded
+        && !relative_path.contains('\\')
+        && extension.is_some_and(|ext| EDITABLE_EXTENSIONS.contains(&ext.as_str()))
 }
 
 fn relative(root: &Path, path: &Path) -> String {
@@ -135,11 +152,13 @@ pub fn build_tree(
     project_dir: &Path,
     apk_file: &str,
     decoded_dir: &Path,
+    java_sources_dir: &Path,
 ) -> CoreResult<Vec<TreeGroup>> {
     let order = [
         GroupId::Manifest,
         GroupId::Resources,
         GroupId::Smali,
+        GroupId::JavaSources,
         GroupId::Assets,
         GroupId::NativeLibraries,
         GroupId::Original,
@@ -177,8 +196,16 @@ pub fn build_tree(
             }
         }
     }
+    if java_sources_dir.is_dir() {
+        let index = group(&mut groups, GroupId::JavaSources);
+        groups[index].nodes = children(project_dir, java_sources_dir)?;
+    }
     groups.retain(|g| g.id != GroupId::Other || !g.nodes.is_empty());
     Ok(groups)
+}
+
+pub fn relative_to(root: &Path, path: &Path) -> String {
+    relative(root, path)
 }
 
 pub fn resolve_inside(project_dir: &Path, relative_path: &str) -> CoreResult<PathBuf> {
@@ -234,6 +261,7 @@ pub fn read_file(project_dir: &Path, relative_path: &str) -> CoreResult<FileCont
         .map(|name| name.to_string_lossy().into_owned())
         .unwrap_or_default();
     let mut content = FileContent {
+        editable: false,
         path: relative_path.to_string(),
         language: language_for(&name).to_string(),
         name,
@@ -254,6 +282,7 @@ pub fn read_file(project_dir: &Path, relative_path: &str) -> CoreResult<FileCont
         Ok(text) if !has_nul => {
             content.kind = FileKind::Text;
             content.content = Some(text);
+            content.editable = is_editable(relative_path);
         }
         _ => content.kind = FileKind::Binary,
     }
@@ -289,7 +318,14 @@ mod tests {
     #[test]
     fn groups_decoded_output() {
         let dir = sample_project();
-        let groups = build_tree(dir.path(), "app.apk", &dir.path().join("decoded")).unwrap();
+        touch(&dir.path().join("java/sources/com/a/A.java"), b"class A {}");
+        let groups = build_tree(
+            dir.path(),
+            "app.apk",
+            &dir.path().join("decoded"),
+            &dir.path().join("java/sources"),
+        )
+        .unwrap();
         let summary: Vec<(GroupId, Vec<&str>)> = groups
             .iter()
             .map(|g| (g.id, g.nodes.iter().map(|n| n.name.as_str()).collect()))
@@ -303,6 +339,7 @@ mod tests {
                 ),
                 (GroupId::Resources, vec!["values"]),
                 (GroupId::Smali, vec!["smali", "smali_classes2"]),
+                (GroupId::JavaSources, vec!["com"]),
                 (GroupId::Assets, vec!["data.bin"]),
                 (GroupId::NativeLibraries, vec!["arm64-v8a"]),
                 (GroupId::Original, vec!["app.apk", "AndroidManifest.xml"]),
@@ -311,16 +348,23 @@ mod tests {
         );
         let smali = &groups[2].nodes[0];
         assert_eq!(smali.children[0].path, "decoded/smali/com");
-        assert_eq!(groups[5].nodes[0].path, "app.apk");
-        assert_eq!(groups[5].nodes[0].size, 2);
+        assert_eq!(groups[3].nodes[0].path, "java/sources/com");
+        assert_eq!(groups[6].nodes[0].path, "app.apk");
+        assert_eq!(groups[6].nodes[0].size, 2);
     }
 
     #[test]
     fn undecoded_project_only_lists_the_apk() {
         let dir = tempfile::tempdir().unwrap();
         touch(&dir.path().join("app.apk"), b"PK");
-        let groups = build_tree(dir.path(), "app.apk", &dir.path().join("decoded")).unwrap();
-        assert_eq!(groups.len(), 6);
+        let groups = build_tree(
+            dir.path(),
+            "app.apk",
+            &dir.path().join("decoded"),
+            &dir.path().join("java/sources"),
+        )
+        .unwrap();
+        assert_eq!(groups.len(), 7);
         assert!(groups
             .iter()
             .all(|g| (g.id == GroupId::Original) == !g.nodes.is_empty()));
@@ -333,16 +377,42 @@ mod tests {
         assert_eq!(text.kind, FileKind::Text);
         assert_eq!(text.language, "smali");
         assert_eq!(text.content.as_deref(), Some(".class La;"));
+        assert!(text.editable);
 
         let binary = read_file(dir.path(), "decoded/original/AndroidManifest.xml").unwrap();
         assert_eq!(binary.kind, FileKind::Binary);
         assert!(binary.content.is_none());
+        assert!(!binary.editable);
 
         let big = dir.path().join("decoded/assets/big.txt");
         std::fs::write(&big, vec![b'a'; MAX_VIEW_BYTES as usize + 1]).unwrap();
         let large = read_file(dir.path(), "decoded/assets/big.txt").unwrap();
         assert_eq!(large.kind, FileKind::TooLarge);
         assert!(large.content.is_none());
+    }
+
+    #[test]
+    fn only_decoded_text_sources_are_editable() {
+        for path in [
+            "decoded/smali/com/a/A.smali",
+            "decoded/smali_classes2/B.smali",
+            "decoded/AndroidManifest.xml",
+            "decoded/res/values/strings.xml",
+            "decoded/apktool.yml",
+        ] {
+            assert!(is_editable(path), "{path}");
+        }
+        for path in [
+            "decoded/original/AndroidManifest.xml",
+            "decoded/assets/data.bin",
+            "decoded",
+            "java/sources/com/a/A.java",
+            "app.apk",
+            "project.json",
+            "decoded/lib/arm64-v8a/liba.so",
+        ] {
+            assert!(!is_editable(path), "{path}");
+        }
     }
 
     #[test]

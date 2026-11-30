@@ -172,6 +172,13 @@ export interface Project {
   manifest: ManifestInfo | null;
   manifestError: string | null;
   decodedAt: number | null;
+  modifiedFiles: string[];
+  java: JavaInfo | null;
+}
+
+export interface JavaInfo {
+  decompiledAt: number;
+  errors: number;
 }
 
 export interface ImportedProject {
@@ -188,7 +195,7 @@ export interface RecentProject {
   available: boolean;
 }
 
-export type TreeGroupId = "manifest" | "resources" | "smali" | "assets" | "nativeLibraries" | "original" | "other";
+export type TreeGroupId = "manifest" | "resources" | "smali" | "javaSources" | "assets" | "nativeLibraries" | "original" | "other";
 
 export interface FileNode {
   name: string;
@@ -214,4 +221,32 @@ export interface FileContent {
   language: string;
   content: string | null;
   limit: number;
+  editable: boolean;
+}
+
+export interface Diagnostic {
+  line: number | null;
+  column: number | null;
+  message: string;
+}
+
+export interface SmaliValidation {
+  path: string;
+  valid: boolean;
+  diagnostics: Diagnostic[];
+}
+
+export interface SearchMatch {
+  path: string;
+  line: number;
+  column: number;
+  preview: string;
+}
+
+export interface SearchResults {
+  query: string;
+  caseSensitive: boolean;
+  filesSearched: number;
+  matches: SearchMatch[];
+  truncated: boolean;
 }

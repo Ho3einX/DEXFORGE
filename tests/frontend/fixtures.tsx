@@ -121,7 +121,14 @@ export function fakeBackend(overrides: Partial<BackendClient> = {}): FakeBackend
       language: "xml",
       content: "<manifest/>",
       limit: 2097152,
+      editable: true,
     }),
+    writeProjectFile: vi.fn(async () => project()),
+    validateSmali: vi.fn(async (_id: string, path: string) => ({ path, valid: true, diagnostics: [] })),
+    searchProject: vi.fn().mockResolvedValue({ query: "", caseSensitive: false, filesSearched: 0, matches: [], truncated: false }),
+    disassembleProject: vi.fn().mockResolvedValue("disassemble-job"),
+    decompileJava: vi.fn().mockResolvedValue("java-job"),
+    onCloseRequested: vi.fn().mockResolvedValue(() => undefined),
     subscribe: vi.fn(async (handler: (event: AppEvent) => void) => {
       listeners.add(handler);
       return () => listeners.delete(handler);
@@ -155,6 +162,10 @@ export function resetStore() {
     projectError: null,
     tabs: [],
     activeTab: "info",
+    disassembleJobId: null,
+    javaJobId: null,
+    dialog: null,
+    search: { query: "", caseSensitive: false, running: false, results: null, error: null },
   });
 }
 
@@ -193,6 +204,8 @@ export function project(partial: Partial<Project> = {}): Project {
     },
     manifestError: null,
     decodedAt: 2,
+    modifiedFiles: [],
+    java: null,
     ...partial,
   };
 }

@@ -4,7 +4,14 @@ import { errorMessage } from "../services/backend";
 import { useBackend } from "../services/BackendContext";
 import { useAppStore } from "../stores/appStore";
 import type { AppEvent } from "../types/backend";
-import { refreshRecent, refreshTree } from "./useProjectActions";
+import { confirmUnsaved, reloadCleanTabs } from "./useEditorActions";
+import { DECODE_JOB_KIND, DISASSEMBLE_JOB_KIND, JAVA_JOB_KIND, refreshRecent, refreshTree } from "./useProjectActions";
+
+const RELOAD_PREFIX: Record<string, string> = {
+  [DECODE_JOB_KIND]: "decoded/",
+  [DISASSEMBLE_JOB_KIND]: "decoded/smali",
+  [JAVA_JOB_KIND]: "java/",
+};
 
 export function useBackendBootstrap() {
   const backend = useBackend();
@@ -20,12 +27,18 @@ export function useBackendBootstrap() {
 
     let disposed = false;
     let unsubscribe: (() => void) | null = null;
+    let stopCloseGuard: (() => void) | null = null;
 
     const handle = (event: AppEvent) => {
       switch (event.type) {
-        case "jobUpdated":
-          store().upsertJob(event.payload);
+        case "jobUpdated": {
+          const job = event.payload;
+          store().upsertJob(job);
+          const ownJob = [store().decodeJobId, store().disassembleJobId, store().javaJobId].includes(job.id);
+          const prefix = RELOAD_PREFIX[job.kind];
+          if (ownJob && prefix && job.state === "succeeded") void reloadCleanTabs(backend, prefix);
           break;
+        }
         case "log":
           store().appendLog(event.payload);
           break;
@@ -53,6 +66,12 @@ export function useBackendBootstrap() {
           return;
         }
         unsubscribe = stop;
+        const stopGuard = await backend.onCloseRequested(() => confirmUnsaved(backend, "quit"));
+        if (disposed) {
+          stopGuard();
+          return;
+        }
+        stopCloseGuard = stopGuard;
         const [info, settings, report, jobs, logs] = await Promise.all([
           backend.appInfo(),
           backend.getSettings(),
@@ -87,6 +106,7 @@ export function useBackendBootstrap() {
     return () => {
       disposed = true;
       unsubscribe?.();
+      stopCloseGuard?.();
       window.removeEventListener("error", reportError);
       window.removeEventListener("unhandledrejection", reportRejection);
     };

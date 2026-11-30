@@ -10,7 +10,7 @@ Guiding rules: keep it simple, keep the UI clean and compact, put code quality a
 | --- | --- | --- |
 | Open APK | Open an `.apk` and see package name, version name and code, min and target SDK, permissions, the DEX files it contains, and a file tree of the project | Rust zip reading plus the manifest decoded by Apktool |
 | Manifest and resources | View the decoded `AndroidManifest.xml` and resource files | `apktool d` |
-| Smali | Disassemble DEX to Smali, edit it in Monaco with Smali syntax highlighting, multiple tabs, find and replace, and save | `baksmali d` |
+| Smali | Edit the Smali Apktool decodes in Monaco with Smali syntax highlighting, multiple tabs, find and replace, go to line, save, per-file validation and search across all Smali files; regenerate one DEX or all of them from the original APK | `apktool d` (editable `smali*/` folders), `baksmali d` (regenerate), `smali a` (validate) |
 | Java (read only) | Browse JADX output for the APK; Java files open read only | `jadx` |
 | Rebuild | Rebuild the APK from the decoded project, align it, sign it with the user's own keystore, and verify the signature | `apktool b` (with `smali a` for DEX), `zipalign`, `apksigner sign`, `apksigner verify` |
 | Toolchain manager | Detect Java, JADX, Apktool, Smali, Baksmali, apksigner, zipalign and AAPT2, check versions, explain how to fix anything missing, and override paths | Tool manager |
@@ -31,8 +31,7 @@ A compact IDE layout: menu bar on top, the explorer (project file tree) on the l
 
 1. **Architecture and shell (done).** Rust core with jobs, events, logging with redaction, SQLite settings, the tool manager, Tauri commands, the IDE shell with Welcome, Toolchain Manager, Settings and the log panel.
 2. **Open APK (done).** Import into a project workspace, APK info, file tree, recent projects, `apktool d`, and viewing the manifest and resources.
-3. **Smali.** `baksmali` disassembly, the Smali editor with tabs, find and save.
-4. **Java view.** JADX output, read only.
-5. **Rebuild and sign.** `apktool b`, `zipalign`, signing with a user keystore and verification, with per-step errors in the log.
+3. **Smali and Java view (done).** The Smali editor with tabs, dirty tracking, save and save all, find and replace, go to line, smali validation markers and search across Smali files; `baksmali` regeneration per DEX; JADX output, cached and read only.
+4. **Rebuild and sign.** `apktool b`, `zipalign`, signing with a user keystore and verification, with per-step errors in the log.
 
 Each phase is tested, committed and pushed before the next begins.

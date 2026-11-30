@@ -23,9 +23,13 @@ fn fake_java(home: &Path, version: &str) -> PathBuf {
         &java,
         &format!(
             r#"if [ "$1" = "-version" ]; then echo 'openjdk version "{version}" 2024-01-01' 1>&2; exit 0; fi
+if [ "$1" = "-cp" ] && [ "$3" = "jadx.cli.JadxCLI" ]; then
+  echo "1.5.7"
+  exit 0
+fi
 if [ "$1" = "-jar" ]; then
   case "$2" in
-    *jadx*) echo "1.5.7" ;;
+    *jadx*) echo "jadx-gui would open a window" ; exit 1 ;;
     *baksmali*) echo "baksmali 3.0.10 (http://smali.org)" ;;
     *smali*) echo "smali 3.0.10 (http://smali.org)" ;;
     *apktool*) echo "3.0.3" ;;
@@ -104,6 +108,10 @@ async fn detects_a_complete_toolchain_from_managed_dir_and_sdk() {
     let jadx = report.get(ToolId::Jadx).unwrap();
     assert_eq!(jadx.version.as_deref(), Some("1.5.7"));
     assert_eq!(jadx.launcher, Some(Launcher::JavaJar));
+    assert!(jadx
+        .command
+        .as_deref()
+        .is_some_and(|command| command.contains("-cp") && command.contains("jadx.cli.JadxCLI")));
     assert_eq!(jadx.source, Some(ToolSource::Managed));
 
     let zipalign = report.get(ToolId::Zipalign).unwrap();

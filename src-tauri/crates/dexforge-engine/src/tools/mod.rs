@@ -156,9 +156,15 @@ impl ResolvedTool {
                 let java = self.java.clone().ok_or_else(|| CoreError::ToolNotFound {
                     tool: ToolId::Java.to_string(),
                 })?;
-                CommandSpec::new(java)
-                    .arg("-jar")
-                    .arg(self.path.as_os_str())
+                match self.id.spec().jar_main_class {
+                    Some(main) => CommandSpec::new(java)
+                        .arg("-cp")
+                        .arg(self.path.as_os_str())
+                        .arg(main),
+                    None => CommandSpec::new(java)
+                        .arg("-jar")
+                        .arg(self.path.as_os_str()),
+                }
             }
         };
         if let Some(java) = &self.java {

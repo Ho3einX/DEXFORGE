@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { AlertTriangle, Loader2, Play, Square, Wrench } from "lucide-react";
+import { AlertTriangle, FileCode2, Loader2, Play, Square, Wrench } from "lucide-react";
 
 import { useProjectActions } from "../hooks/useProjectActions";
 import { formatBytes } from "../panels/explorerTree";
@@ -82,8 +82,123 @@ function DecodeStatus({ project, job }: { project: Project; job: JobSnapshot | n
   );
 }
 
+interface ToolJobRowProps {
+  job: JobSnapshot | null;
+  runningLabel: string;
+  failedLabel: string;
+  idle: ReactNode;
+  onCancel(): void;
+  onRetry(): void;
+}
+
+function ToolJobRow({ job, runningLabel, failedLabel, idle, onCancel, onRetry }: ToolJobRowProps) {
+  const openScreen = useAppStore((state) => state.openScreen);
+  if (job && isJobActive(job)) {
+    const percent = job.progress === null ? null : Math.round(job.progress * 100);
+    return (
+      <div className="flex items-center gap-3 rounded border border-line bg-bg-secondary px-3 py-2 text-[12px]" role="status">
+        <Loader2 size={14} className="animate-spin text-brand-bright" />
+        <span className="min-w-0 flex-1 truncate">
+          {runningLabel}
+          {percent !== null && ` ${percent}%`}
+          {job.message && <span className="text-fg-secondary"> · {job.message}</span>}
+        </span>
+        <button type="button" className="btn py-0.5" onClick={onCancel}>
+          <Square size={11} /> Cancel
+        </button>
+      </div>
+    );
+  }
+  if (job?.state === "failed" && job.error) {
+    return (
+      <div className="rounded border border-danger/40 bg-danger/10 px-3 py-2 text-[12px]" role="alert">
+        <div className="flex items-start gap-2 text-danger">
+          <AlertTriangle size={14} className="mt-0.5 shrink-0" />
+          <span className="min-w-0 flex-1 whitespace-pre-wrap break-words">
+            {failedLabel} ({job.error.code}): {job.error.message}
+          </span>
+        </div>
+        <div className="mt-2 flex gap-2">
+          {job.error.code === "tool_not_found" && (
+            <button type="button" className="btn py-0.5" onClick={() => openScreen("toolchain")}>
+              <Wrench size={11} /> Open Toolchain Manager
+            </button>
+          )}
+          <button type="button" className="btn py-0.5" onClick={onRetry}>
+            <Play size={11} /> Retry
+          </button>
+        </div>
+      </div>
+    );
+  }
+  return <>{idle}</>;
+}
+
+function SmaliStatus({ project }: { project: Project }) {
+  const job = useAppStore((state) => (state.disassembleJobId ? state.jobs[state.disassembleJobId] ?? null : null));
+  const { disassemble, cancelJob } = useProjectActions();
+  const edits = project.modifiedFiles.length;
+  const decoded = project.decodedAt !== null;
+  return (
+    <ToolJobRow
+      job={job}
+      runningLabel="Disassembling with baksmali"
+      failedLabel="Disassembly failed"
+      onCancel={() => void cancelJob(job?.id ?? null)}
+      onRetry={() => void disassemble()}
+      idle={
+        <div className="flex items-center gap-3 rounded border border-line bg-bg-secondary px-3 py-2 text-[12px]">
+          <span className="flex-1 text-fg-secondary">
+            {decoded
+              ? `Smali is edited in Apktool's smali folders, which the rebuild assembles. ${edits === 0 ? "No saved edits." : `${edits} saved ${edits === 1 ? "edit" : "edits"}.`}${job?.state === "cancelled" ? " The last disassembly was cancelled." : ""}`
+              : "Decode the APK first; Smali lives in the decoded project."}
+          </span>
+          <button
+            type="button"
+            className="btn py-0.5"
+            disabled={!decoded}
+            title="Regenerate every smali folder from the original DEX files with baksmali, keeping resource and manifest edits"
+            onClick={() => void disassemble()}
+          >
+            <Play size={11} /> Disassemble again
+          </button>
+        </div>
+      }
+    />
+  );
+}
+
+function JavaStatus({ project }: { project: Project }) {
+  const job = useAppStore((state) => (state.javaJobId ? state.jobs[state.javaJobId] ?? null : null));
+  const { decompileJava, cancelJob } = useProjectActions();
+  const java = project.java;
+  return (
+    <ToolJobRow
+      job={job}
+      runningLabel="Decompiling with JADX"
+      failedLabel="Decompilation failed"
+      onCancel={() => void cancelJob(job?.id ?? null)}
+      onRetry={() => void decompileJava(true)}
+      idle={
+        <div className="flex items-center gap-3 rounded border border-line bg-bg-secondary px-3 py-2 text-[12px]">
+          <FileCode2 size={14} className="shrink-0 text-brand-bright" />
+          <span className="flex-1 text-fg-secondary">
+            {java
+              ? `Java sources from JADX, ${new Date(java.decompiledAt).toLocaleString()}${java.errors > 0 ? `, ${java.errors} parts JADX could not decompile` : ""}. Read-only; Java recompilation is not part of the MVP.`
+              : "Java view not generated yet. JADX output is read-only; Java recompilation is not part of the MVP."}
+          </span>
+          <button type="button" className="btn py-0.5" onClick={() => void decompileJava(Boolean(java))}>
+            <Play size={11} /> {java ? "Decompile again" : "Decompile to Java"}
+          </button>
+        </div>
+      }
+    />
+  );
+}
+
 export function ProjectInfoView({ project }: { project: Project }) {
   const job = useAppStore((state) => (state.decodeJobId ? state.jobs[state.decodeJobId] ?? null : null));
+  const { disassemble } = useProjectActions();
   const manifest = project.manifest;
   const apk = project.apk;
   const libraryCount = apk.nativeAbis.reduce((total, abi) => total + abi.libraries.length, 0);
@@ -95,8 +210,10 @@ export function ProjectInfoView({ project }: { project: Project }) {
         <p className="mt-0.5 truncate font-mono text-[11px] text-fg-secondary" title={project.sourcePath}>
           {project.sourcePath}
         </p>
-        <div className="mt-3">
+        <div className="mt-3 space-y-2">
           <DecodeStatus project={project} job={job} />
+          <SmaliStatus project={project} />
+          <JavaStatus project={project} />
         </div>
 
         <div className="grid grid-cols-1 gap-x-8 md:grid-cols-2">
@@ -141,6 +258,7 @@ export function ProjectInfoView({ project }: { project: Project }) {
                   <th className="py-1 font-normal">Size</th>
                   <th className="py-1 font-normal">DEX version</th>
                   <th className="py-1 font-normal">Classes</th>
+                  <th className="py-1 font-normal" />
                 </tr>
               </thead>
               <tbody>
@@ -158,6 +276,17 @@ export function ProjectInfoView({ project }: { project: Project }) {
                         Invalid header: {dex.error}
                       </td>
                     )}
+                    <td className="py-1 text-right">
+                      <button
+                        type="button"
+                        disabled={project.decodedAt === null}
+                        aria-label={`Disassemble ${dex.name}`}
+                        onClick={() => void disassemble(dex.name)}
+                        className="text-[11px] text-brand-bright enabled:hover:underline disabled:text-fg-secondary/60"
+                      >
+                        Disassemble
+                      </button>
+                    </td>
                   </tr>
                 ))}
               </tbody>

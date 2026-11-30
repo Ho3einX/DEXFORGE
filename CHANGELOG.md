@@ -2,7 +2,36 @@
 
 All notable changes to DEXFORGE are recorded here. The project follows [Semantic Versioning](https://semver.org/) and the format of [Keep a Changelog](https://keepachangelog.com/).
 
-## [Unreleased] - MVP Phase 2: APK project manager
+## [Unreleased] - MVP Phase 3: Smali editor and JADX Java view
+
+### Added
+
+- Editable Smali: the `decoded/smali*/` folders Apktool writes are the single editable source that the rebuild will assemble. Smali, XML, YAML and JSON files of the decoded project open as editable Monaco tabs; everything else, including JADX output, stays read only.
+- `project_write_file`: saves only existing text files under `decoded/` (not `decoded/original/`), with the same path checks as reading plus a check of the resolved path, a 2 MB limit and an atomic write through a temporary file and rename. Saves are refused while a decode or disassembly is rewriting the project.
+- Modified-file tracking in `project.json` (`modifiedFiles`), shown in the explorer (M for saved edits, a dot for unsaved ones) and on the project page.
+- Dirty markers on tabs, Ctrl+S save, Ctrl+Shift+S and File > Save All, and an in-app prompt (Save, Don't Save or Discard, Cancel) before closing a tab, the project, opening another project, or closing the window with unsaved changes.
+- Monaco find and replace, go to line, hover and error navigation, bundled from Monaco's feature modules.
+- Smali validation after each save: `smali a` assembles the saved file on its own and its `file[line,col]` errors become Monaco markers. Output that cannot be parsed is shown as is, and a missing Smali tool is reported instead of claiming the file is valid.
+- Search across all Smali files (Project > Find in Smali Files, Ctrl+Shift+F) in a new Search tab of the output panel; results are grouped by file and open at their line.
+- `baksmali d` regeneration as the cancellable `project.disassemble` job, for one DEX (from the DEX table) or all of them, straight from the original APK without decoding resources again. Output is staged in `smali.partial/` and swapped in only after every DEX succeeds; the previous folders are restored if the swap fails.
+- Saved edits are never replaced silently: decoding again or regenerating Smali fails with the new `edits_would_be_lost` error until the user confirms in a prompt that lists the affected files.
+- JADX Java view: the cancellable `project.java` job runs `jadx --no-res` into `java.partial/` and moves it to `java/` when sources were written, with progress from JADX's output. Runs with partial decompilation failures are kept and the failure count is shown. The output is cached by the APK's SHA-256 and reused when it is current.
+- Java Sources group in the explorer with a Decompile with JADX action; Java files open read only with a note that Java recompilation is not part of the MVP.
+- Project menu with Find in Smali Files, Decode Again, Disassemble Smali and Decompile to Java; the project page shows the status of all three jobs with cancel and retry.
+- Tests: atomic save, path traversal and symlink rejection, read-only targets, modified-file tracking and the edit guards, smali diagnostics parsing, folder swap and rollback, JADX progress, error count and cache, Smali search; integration tests with the tiny APK fixture that run real baksmali, smali and JADX jobs (including cancellation) when the tools are installed and print SKIPPED otherwise. Vitest tests for dirty tabs, the save flow, failed saves, validation, the unsaved-close prompts, replacing saved edits, the read-only Java view and search results.
+
+### Changed
+
+- JADX jars are launched as `java -cp <jar> jadx.cli.JadxCLI`; `java -jar` on the `-all` jar starts the GUI.
+- `project_decode` takes an optional `overwriteEdits` flag.
+- Test helpers shared by the integration tests moved to `tests/common`.
+- The window capability now includes `core:window:allow-destroy`, needed to close the window after the unsaved-changes prompt.
+
+### Not yet available
+
+- Rebuild (`apktool b`), alignment, signing and verification. These stay disabled and labelled as coming in the next phase.
+
+## MVP Phase 2: APK project manager (unreleased, pushed as 50bb376)
 
 ### Added
 

@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { ChevronDown, ChevronRight, File, FileArchive, Folder, Info, Search } from "lucide-react";
 
 import { useProjectActions } from "../hooks/useProjectActions";
-import { INFO_TAB, useAppStore } from "../stores/appStore";
+import { INFO_TAB, isJobActive, useAppStore } from "../stores/appStore";
 import type { FileNode, TreeGroup } from "../types/backend";
 import { countFiles, filterTree } from "./explorerTree";
 
@@ -14,11 +14,13 @@ interface TreeRowsProps {
   expanded: Set<string>;
   forceOpen: boolean;
   activePath: string;
+  modified: Set<string>;
+  dirty: Set<string>;
   onToggle(path: string): void;
   onOpen(node: FileNode): void;
 }
 
-function TreeRows({ nodes, depth, expanded, forceOpen, activePath, onToggle, onOpen }: TreeRowsProps) {
+function TreeRows({ nodes, depth, expanded, forceOpen, activePath, modified, dirty, onToggle, onOpen }: TreeRowsProps) {
   return (
     <ul role="group">
       {nodes.map((node) => {
@@ -43,6 +45,16 @@ function TreeRows({ nodes, depth, expanded, forceOpen, activePath, onToggle, onO
                 <File size={13} className="ml-3 shrink-0" />
               )}
               <span className="truncate">{node.name}</span>
+              {!node.isDir && dirty.has(node.path) && (
+                <span aria-label="unsaved changes" title="Unsaved changes" className="ml-auto text-warning">
+                  ●
+                </span>
+              )}
+              {!node.isDir && !dirty.has(node.path) && modified.has(node.path) && (
+                <span aria-label="modified" title="Saved edit since the last decode" className="ml-auto text-[10px] font-semibold text-warning">
+                  M
+                </span>
+              )}
             </button>
             {open && (
               <TreeRows
@@ -51,6 +63,8 @@ function TreeRows({ nodes, depth, expanded, forceOpen, activePath, onToggle, onO
                 expanded={expanded}
                 forceOpen={forceOpen}
                 activePath={activePath}
+                modified={modified}
+                dirty={dirty}
                 onToggle={onToggle}
                 onOpen={onOpen}
               />
@@ -63,6 +77,7 @@ function TreeRows({ nodes, depth, expanded, forceOpen, activePath, onToggle, onO
 }
 
 function emptyLabel(group: TreeGroup, decoded: boolean) {
+  if (group.id === "javaSources") return "Not decompiled yet";
   if (!decoded && group.id !== "original") return "Not decoded yet";
   return "Empty";
 }
@@ -73,7 +88,13 @@ export function ProjectExplorer() {
   const treeError = useAppStore((state) => state.treeError);
   const activeTab = useAppStore((state) => state.activeTab);
   const setActiveTab = useAppStore((state) => state.setActiveTab);
-  const { openApk, openFile, available } = useProjectActions();
+  const tabs = useAppStore((state) => state.tabs);
+  const javaJobId = useAppStore((state) => state.javaJobId);
+  const javaJob = useAppStore((state) => (javaJobId ? state.jobs[javaJobId] : undefined));
+  const { openApk, openFile, decompileJava, available } = useProjectActions();
+  const modified = useMemo(() => new Set(project?.modifiedFiles ?? []), [project]);
+  const dirty = useMemo(() => new Set(tabs.filter((tab) => tab.dirty).map((tab) => tab.path)), [tabs]);
+  const javaRunning = javaJob !== undefined && isJobActive(javaJob);
   const [query, setQuery] = useState("");
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set(["group:manifest"]));
 
@@ -153,7 +174,19 @@ export function ProjectExplorer() {
               </button>
               {open &&
                 (group.nodes.length === 0 ? (
-                  <p className="py-0.5 pl-7 text-[11px] italic text-fg-secondary/70">{emptyLabel(group, project.decodedAt !== null)}</p>
+                  <div className="py-0.5 pl-7 text-[11px] italic text-fg-secondary/70">
+                    {group.id === "javaSources" && javaRunning ? "Decompiling with JADX…" : emptyLabel(group, project.decodedAt !== null)}
+                    {group.id === "javaSources" && !javaRunning && (
+                      <button
+                        type="button"
+                        disabled={!available}
+                        onClick={() => void decompileJava()}
+                        className="ml-2 not-italic text-brand-bright enabled:hover:underline disabled:text-fg-secondary/60"
+                      >
+                        Decompile with JADX
+                      </button>
+                    )}
+                  </div>
                 ) : (
                   <TreeRows
                     nodes={group.nodes}
@@ -161,6 +194,8 @@ export function ProjectExplorer() {
                     expanded={expanded}
                     forceOpen={filtering}
                     activePath={activeTab}
+                    modified={modified}
+                    dirty={dirty}
                     onToggle={toggle}
                     onOpen={(node) => void openFile(node)}
                   />

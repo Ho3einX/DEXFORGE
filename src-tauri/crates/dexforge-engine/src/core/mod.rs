@@ -1,6 +1,7 @@
 pub mod app;
 pub mod error;
 pub mod events;
+pub mod fs;
 pub mod jobs;
 pub mod logging;
 pub mod process;
